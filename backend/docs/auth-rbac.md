@@ -51,6 +51,40 @@ exact permission matrix. (Spec: master prompt, Phase 7.)
   the actor (`user_id`, `role`). No password, token, or secret is
   ever written to an audit row.
 
+## First admin (bootstrap)
+
+There is no public registration by design, and `POST /auth/users`
+needs an admin to call it — so a fresh database has no way in.
+`python -m app.cli create-admin` closes that loop (Phase 7
+close-out, before Phase 8). It creates exactly one ADMIN user via
+the same `AuthService.create_user` the API route uses (bcrypt hash,
+normalized email, commit), and nothing else:
+
+```powershell
+docker compose exec backend python -m app.cli create-admin --email admin@example.com
+docker compose exec backend python -m app.cli create-admin --email admin@example.com --full-name "Ada Lovelace"
+```
+
+- The password is **never** a command-line argument (it would land
+  in shell history and the process list). It is read from a secure
+  prompt (`getpass`): entered twice, must match, at least 8
+  characters and at most 72 bytes — the same rules as
+  `POST /auth/users`. With `docker compose exec -T` the prompts
+  read from piped stdin instead.
+- An email that is already taken is rejected with a clear error and
+  nothing is overwritten (exit code 3). There is no "reset" or
+  "overwrite" path in this command.
+- On success it prints a JSON summary (`email`, `user_id`, `role`,
+  `is_active`) — never the password or its hash.
+- Exit codes: `0` success, `2` usage/validation error,
+  `3` duplicate email, `4` database/operational failure.
+- Verify the new account by logging in at `POST /auth/login` with
+  the chosen credentials; the returned token's `GET /auth/me`
+  shows the `admin` role.
+
+No migration is needed for this: the `users` table already exists
+(initial migration) and Phase 7 added none.
+
 ## Permission matrix
 
 | Endpoint | Anonymous | Clinician | Reviewer | Admin |
